@@ -61,6 +61,7 @@ HELPER_SRCS=(
     "$TS_DIR/RootHelper/sign.m"
     "$TS_DIR/RootHelper/jit.m"
     "$TS_DIR/RootHelper/devmode.m"
+    "$TS_DIR/RootHelper/uninstall.m"
     "$TS_DIR/Shared/TSUtil.m"
 )
 

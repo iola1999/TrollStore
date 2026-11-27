@@ -317,13 +317,13 @@ UIImage* imageWithSize(UIImage* image, CGSize size)
 
 	UIAlertAction* uninstallAction = [UIAlertAction actionWithTitle:@"Uninstall" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action)
 	{
-		if(appId)
+		int ret = appId ? [appsManager uninstallApp:appId] : [appsManager uninstallAppByPath:appPath];
+		if(ret != 0)
 		{
-			[appsManager uninstallApp:appId];
-		}
-		else
-		{
-			[appsManager uninstallAppByPath:appPath];
+			UIAlertController* errorAlert = [UIAlertController alertControllerWithTitle:@"Error" message:[NSString stringWithFormat:@"Error uninstalling '%@': trollstorehelper returned %d", appName, ret] preferredStyle:UIAlertControllerStyleAlert];
+			UIAlertAction* closeAction = [UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleDefault handler:nil];
+			[errorAlert addAction:closeAction];
+			[TSPresentationDelegate presentViewController:errorAlert animated:YES completion:nil];
 		}
 	}];
 	[confirmAlert addAction:uninstallAction];

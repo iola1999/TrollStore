@@ -4,6 +4,7 @@ extern NSString *LSInstallTypeKey;
 @property (nonatomic,readonly) NSString * bundleIdentifier;
 @property (nonatomic) NSURL* dataContainerURL;
 @property (nonatomic,readonly) NSURL* bundleContainerURL;
+@property (nonatomic,readonly) NSDictionary* groupContainerURLs;
 -(NSString*)localizedName;
 @end
 
@@ -13,7 +14,6 @@ extern NSString *LSInstallTypeKey;
 @property NSURL* bundleURL;
 @property NSString* bundleType;
 @property NSString* canonicalExecutablePath;
-@property (nonatomic,readonly) NSDictionary* groupContainerURLs;
 @property (nonatomic,readonly) NSArray* plugInKitPlugins;
 @property (getter=isInstalled,nonatomic,readonly) BOOL installed; 
 @property (getter=isPlaceholder,nonatomic,readonly) BOOL placeholder; 

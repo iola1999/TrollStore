@@ -13,6 +13,7 @@
 #import "devmode.h"
 #import "jit.h"
 #import "sign.h"
+#import "uninstall.h"
 #include <CommonCrypto/CommonDigest.h>
 #include <notify.h>
 #include <unistd.h>
@@ -49,13 +50,6 @@ typedef CFArrayRef (*_CFPreferencesCopyKeyListWithContainerType)(CFStringRef app
 typedef CFDictionaryRef (*_CFPreferencesCopyMultipleWithContainerType)(CFArrayRef keysToFetch, CFStringRef applicationID, CFStringRef userName, CFStringRef hostName, CFStringRef containerPath);
 
 BOOL _installPersistenceHelper(LSApplicationProxy* appProxy, NSString* sourcePersistenceHelper, NSString* sourceRootHelper);
-
-NSArray<LSApplicationProxy*>* applicationsWithGroupId(NSString* groupId)
-{
-	LSEnumerator* enumerator = [LSEnumerator enumeratorForApplicationProxiesWithOptions:0];
-	enumerator.predicate = [NSPredicate predicateWithFormat:@"groupContainerURLs[%@] != nil", groupId];
-	return enumerator.allObjects;
-}
 
 NSSet<NSString*>* systemURLSchemes(void)
 {
@@ -465,108 +459,6 @@ int installApp(NSString* appPackagePath, BOOL sign, BOOL force, BOOL isTSUpdate,
 	return 0;
 }
 
-int uninstallApp(NSString* appPath, NSString* appId, BOOL useCustomMethod)
-{
-	BOOL deleteSuc = NO;
-	if(!appId && appPath)
-	{
-		// Special case, something is wrong about this app
-		// Most likely the Info.plist is missing
-		// (Hopefully this never happens)
-		deleteSuc = [[NSFileManager defaultManager] removeItemAtPath:[appPath stringByDeletingLastPathComponent] error:nil];
-		registerPath(appPath, YES, YES);
-		return 0;
-	}
-
-	if(appId)
-	{
-		LSApplicationProxy* appProxy = [LSApplicationProxy applicationProxyForIdentifier:appId];
-
-		// delete data container
-		if (appProxy.dataContainerURL) {
-			[[NSFileManager defaultManager] removeItemAtURL:appProxy.dataContainerURL error:nil];
-		}
-
-		// delete group container paths
-		[[appProxy groupContainerURLs] enumerateKeysAndObjectsUsingBlock:^(NSString* groupId, NSURL* groupURL, BOOL* stop)
-		{
-			// If another app still has this group, don't delete it
-			NSArray<LSApplicationProxy*>* appsWithGroup = applicationsWithGroupId(groupId);
-			if(appsWithGroup.count > 1)
-			{
-				NSLog(@"[uninstallApp] not deleting %@, appsWithGroup.count:%lu", groupURL, appsWithGroup.count);
-				return;
-			}
-
-			NSLog(@"[uninstallApp] deleting %@", groupURL);
-			[[NSFileManager defaultManager] removeItemAtURL:groupURL error:nil];
-		}];
-
-		// delete app plugin paths
-		for(LSPlugInKitProxy* pluginProxy in appProxy.plugInKitPlugins)
-		{
-			NSURL* pluginURL = pluginProxy.dataContainerURL;
-			if(pluginURL)
-			{
-				NSLog(@"[uninstallApp] deleting %@", pluginURL);
-				[[NSFileManager defaultManager] removeItemAtURL:pluginURL error:nil];
-			}
-		}
-
-		BOOL systemMethodSuccessful = NO;
-		if(!useCustomMethod)
-		{
-			systemMethodSuccessful = [[LSApplicationWorkspace defaultWorkspace] uninstallApplication:appId withOptions:nil];
-		}
-
-		if(!systemMethodSuccessful)
-		{
-			deleteSuc = [[NSFileManager defaultManager] removeItemAtPath:[appPath stringByDeletingLastPathComponent] error:nil];
-			registerPath(appPath, YES, YES);
-		}
-		else
-		{
-			deleteSuc = systemMethodSuccessful;
-		}
-	}
-
-	if(deleteSuc)
-	{
-		cleanRestrictions();
-		notify_post("com.apple.LaunchServices.ApplicationsChanged");
-		notify_post("com.annibale.var_save");
-		sync();
-		return 0;
-	}
-	else
-	{
-		return 1;
-	}
-}
-
-int uninstallAppByPath(NSString* appPath, BOOL useCustomMethod)
-{
-	if(!appPath) return 1;
-
-	NSString* standardizedAppPath = appPath.stringByStandardizingPath;
-
-	if(![standardizedAppPath hasPrefix:@"/var/containers/Bundle/Application/"] && standardizedAppPath.pathComponents.count == 5)
-	{
-		return 1;
-	}
-
-	NSString* appId = appIdForAppPath(standardizedAppPath);
-	return uninstallApp(appPath, appId, useCustomMethod);
-}
-
-int uninstallAppById(NSString* appId, BOOL useCustomMethod)
-{
-	if(!appId) return 1;
-	NSString* appPath = appPathForAppId(appId);
-	if(!appPath) return 1;
-	return uninstallApp(appPath, appId, useCustomMethod);
-}
-
 // 166: IPA does not exist or is not accessible
 // 167: IPA does not appear to contain an app
 // 180: IPA's main binary is encrypted
@@ -606,14 +498,6 @@ int installIpa(NSString* ipaPath, BOOL force, BOOL useInstalldMethod, BOOL skipU
 	[[NSFileManager defaultManager] removeItemAtPath:tmpPackagePath error:nil];
 
 	return ret;
-}
-
-void uninstallAllApps(BOOL useCustomMethod)
-{
-	for(NSString* appPath in trollStoreInstalledAppBundlePaths())
-	{
-		uninstallAppById(appIdForAppPath(appPath), useCustomMethod);
-	}
 }
 
 int uninstallTrollStore(BOOL unregister)
