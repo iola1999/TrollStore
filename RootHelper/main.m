@@ -16,6 +16,7 @@
 #include <CommonCrypto/CommonDigest.h>
 #include <notify.h>
 #include <unistd.h>
+#include <sys/sysctl.h>
 
 #import <SpringBoardServices/SpringBoardServices.h>
 #import <FrontBoardServices/FBSSystemService.h>
@@ -910,6 +911,60 @@ void cleanRestrictions(void)
 	killall(@"profiled", NO); // profiled needs to restart for the changes to apply
 }
 
+/*
+ * Verify an open by its outcome rather than by the workspace's answer.
+ * openApplicationWithBundleID: reports what the FrontBoard completion reported; on this
+ * build the app process spawns and its interface appears while the completion still
+ * comes back as a failure, and the resulting NOT OPENED plus exit 1 aborted host-side
+ * filmstrip sequences whose later steps all ran fine. The ground truth of "open" is
+ * the application's process existing, so when the workspace answers NO the executable
+ * of the bundle is looked for in the process table for a few seconds before failure
+ * is reported. p_comm truncates to 16 characters, so the comparison stops there.
+ */
+static BOOL openProcessRunning(NSString *bid)
+{
+	LSApplicationProxy *proxy = [LSApplicationProxy applicationProxyForIdentifier:bid];
+	NSString *exePath = proxy.canonicalExecutablePath;
+	NSString *exeName = exePath.length ? exePath.lastPathComponent : nil;
+	if (!exeName.length) {
+		/* No proxy: guess the executable from the bundle id's last component. */
+		exeName = bid.pathExtension.length ? bid.pathExtension : bid;
+	}
+	if (!exeName.length) {
+		return NO;
+	}
+	char exeUTF[17] = { 0 };
+	strncpy(exeUTF, exeName.UTF8String, sizeof(exeUTF) - 1);
+
+	for (int attempt = 0; attempt < 20; attempt++) {
+		int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
+		size_t len = 0;
+		if (sysctl(mib, 4, NULL, &len, NULL, 0) != 0 || len == 0) {
+			return NO;
+		}
+		struct kinfo_proc *procs = malloc(len);
+		if (!procs) {
+			return NO;
+		}
+		BOOL found = NO;
+		if (sysctl(mib, 4, procs, &len, NULL, 0) == 0) {
+			size_t count = len / sizeof(struct kinfo_proc);
+			for (size_t i = 0; i < count; i++) {
+				if (strncmp(procs[i].kp_proc.p_comm, exeUTF, 16) == 0) {
+					found = YES;
+					break;
+				}
+			}
+		}
+		free(procs);
+		if (found) {
+			return YES;
+		}
+		usleep(250000);
+	}
+	return NO;
+}
+
 int MAIN_NAME(int argc, char *argv[], char *envp[])
 {
 	@autoreleasepool {
@@ -973,7 +1028,13 @@ int MAIN_NAME(int argc, char *argv[], char *envp[])
 			if(args.count < 2) return -3;
 			NSString *bid = args.lastObject;
 			BOOL ok = [[LSApplicationWorkspace defaultWorkspace] openApplicationWithBundleID:bid];
-			printf("trollstorehelper: %s %s\n", bid.UTF8String, ok ? "opened" : "NOT OPENED");
+			BOOL verified = NO;
+			if (!ok) {
+				verified = openProcessRunning(bid);
+				ok = verified;
+			}
+			printf("trollstorehelper: %s %s%s\n", bid.UTF8String, ok ? "opened" : "NOT OPENED",
+			    verified ? " (process verified after workspace reported failure)" : "");
 			ret = ok ? 0 : 1;
 		}
 		else if([cmd isEqualToString:@"url"])
