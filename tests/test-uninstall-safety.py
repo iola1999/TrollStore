@@ -273,6 +273,20 @@ int main(void) {
             assert(permRc == 1);
         }
 
+        /* Case 4: System method returning NO falls back to registerPath(..., YES, YES) and cleans up bundle & containers. */
+        gWorkspaceUninstallResult = NO;
+        gRegisterPathUnregisterResult = YES;
+        [gEventOrder removeAllObjects];
+        NSURL *fbGrp = makeDir([tmp stringByAppendingPathComponent:@"Group/fallback"]);
+        MockAppProxy *fbApp = makeApp(tmp, @"com.test.fallback", @"Fallback", @{@"group.fallback": fbGrp}, @[], YES);
+        assert(uninstallApp(fbApp.bundleURL.path, @"com.test.fallback", NO) == 0);
+        assert(gEventOrder.count == 2);
+        assert([gEventOrder[0] isEqualToString:@"ws_uninstall:com.test.fallback"]);
+        assert([gEventOrder[1] hasPrefix:@"unregister:"]);
+        assert(![fm fileExistsAtPath:[fbApp.bundleURL.path stringByDeletingLastPathComponent]]);
+        assert(![fm fileExistsAtPath:fbApp.dataContainerURL.path]);
+        assert(![fm fileExistsAtPath:fbGrp.path]);
+
         [fm removeItemAtPath:tmp error:nil];
     }
     printf("TrollStore uninstall safety & shared-group ownership ASan+UBSan checks passed\n");
@@ -282,6 +296,13 @@ int main(void) {
 
 
 def main():
+    import plistlib
+    with (ROOT / "RootHelper/entitlements.plist").open("rb") as f:
+        ent = plistlib.load(f)
+    assert ent.get("com.apple.private.coreservices.can-register-install-results") is True
+    assert ent.get("com.apple.private.coreservices.canmaplsdatabase") is True
+    assert "InstallForLaunchServices" in ent.get("com.apple.private.mobileinstall.allowedSPI", [])
+
     uninstall_src = (ROOT / "RootHelper/uninstall.m").read_text()
     # Strip the production header imports at the top of uninstall.m; test harness supplies stubs for CoreServices/uicache/TSUtil.
     marker = "extern void cleanRestrictions(void);"

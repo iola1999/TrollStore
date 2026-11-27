@@ -258,7 +258,7 @@ bool registerPath(NSString *path, BOOL unregister, BOOL forceSystem) {
 	} else {
 		NSURL *url = [NSURL fileURLWithPath:path];
 		if (![workspace unregisterApplication:url]) {
-			NSLog(@"Error: Unable to register %@", path);
+			NSLog(@"Error: Unable to unregister %@", path);
 			return false;
 		}
 	}
