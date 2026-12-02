@@ -3,6 +3,7 @@
 #import "TSUtil.h"
 #import "TSApplicationsManager.h"
 #import "TSInstallationController.h"
+#import "TSIPAOpenTiming.h"
 #import <TSPresentationDelegate.h>
 
 @implementation TSSceneDelegate
@@ -17,7 +18,12 @@
 		{
 			if([url isFileURL])
 			{
+#if HACKIOS_IPA_OPEN_TIMING
+				unsigned int timingID = TSNextIPAOpenTimingID();
+				TSLogIPAOpenTiming(timingID, "file-url-received");
+#endif
 				[url startAccessingSecurityScopedResource];
+				TSLogIPAOpenTiming(timingID, "security-scope-returned");
 				void (^doneBlock)(BOOL) = ^(BOOL shouldExit)
 				{
 					[url stopAccessingSecurityScopedResource];
@@ -35,7 +41,11 @@
 				
 				if ([url.pathExtension.lowercaseString isEqualToString:@"ipa"] || [url.pathExtension.lowercaseString isEqualToString:@"tipa"])
 				{
-					[TSInstallationController presentInstallationAlertIfEnabledForFile:url.path isRemoteInstall:NO completion:^(BOOL success, NSError* error){
+					[TSInstallationController presentInstallationAlertIfEnabledForFile:url.path isRemoteInstall:NO
+#if HACKIOS_IPA_OPEN_TIMING
+						timingID:timingID
+#endif
+						completion:^(BOOL success, NSError* error){
 						doneBlock(NO);
 					}];
 				}

@@ -2,6 +2,7 @@
 
 #import "TSApplicationsManager.h"
 #import "TSAppInfo.h"
+#import "TSIPAOpenTiming.h"
 #import <TSUtil.h>
 #import <TSPresentationDelegate.h>
 
@@ -102,6 +103,13 @@ extern NSUserDefaults* trollStoreUserDefaults(void);
 }
 
 + (void)presentInstallationAlertIfEnabledForFile:(NSString*)pathToIPA isRemoteInstall:(BOOL)remoteInstall completion:(void (^)(BOOL, NSError*))completionBlock
+#if HACKIOS_IPA_OPEN_TIMING
+{
+	[self presentInstallationAlertIfEnabledForFile:pathToIPA isRemoteInstall:remoteInstall timingID:0 completion:completionBlock];
+}
+
++ (void)presentInstallationAlertIfEnabledForFile:(NSString*)pathToIPA isRemoteInstall:(BOOL)remoteInstall timingID:(unsigned int)timingID completion:(void (^)(BOOL, NSError*))completionBlock
+#endif
 {
 	NSNumber* installAlertConfigurationNum = [trollStoreUserDefaults() objectForKey:@"installAlertConfiguration"];
 	NSUInteger installAlertConfiguration = 0;
@@ -126,10 +134,16 @@ extern NSUserDefaults* trollStoreUserDefaults(void);
 	}
 
 	TSAppInfo* appInfo = [[TSAppInfo alloc] initWithIPAPath:pathToIPA];
+#if HACKIOS_IPA_OPEN_TIMING
+	appInfo.ipaOpenTimingID = timingID;
+#endif
+	TSLogIPAOpenTiming(timingID, "preview-enqueued");
 	[appInfo loadInfoWithCompletion:^(NSError* error)
 	{
+		TSLogIPAOpenTiming(timingID, error ? "preview-failed" : "preview-ready");
 		dispatch_async(dispatch_get_main_queue(), ^
 		{
+			TSLogIPAOpenTiming(timingID, "main-queue-entered");
 			if(!error)
 			{
 				UIAlertController* installAlert = [UIAlertController alertControllerWithTitle:@"" message:@"" preferredStyle:UIAlertControllerStyleAlert];
@@ -147,7 +161,14 @@ extern NSUserDefaults* trollStoreUserDefaults(void);
 				}];
 				[installAlert addAction:cancelAction];
 
+#if HACKIOS_IPA_OPEN_TIMING
+				TSLogIPAOpenTiming(timingID, "confirmation-present-requested");
+				[TSPresentationDelegate presentViewController:installAlert animated:YES completion:timingID ? ^{
+					TSLogIPAOpenTiming(timingID, "confirmation-transition-complete");
+				} : nil];
+#else
 				[TSPresentationDelegate presentViewController:installAlert animated:YES completion:nil];
+#endif
 			}
 			else
 			{

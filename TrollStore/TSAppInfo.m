@@ -1,3 +1,4 @@
+#import "TSIPAOpenTiming.h"
 #import "TSAppInfo.h"
 #import "TSCommonTCCServiceNames.h"
 #import <TSUtil.h>
@@ -400,15 +401,19 @@ extern UIImage* imageWithSize(UIImage* image, CGSize size);
 	NSError* e;
 
 	e = [self sync_loadBasicInfo];
+	TSLogIPAOpenTiming(self.ipaOpenTimingID, "basic-info-returned");
 	if(e) return e;
 	
 	e = [self loadEntitlements];
+	TSLogIPAOpenTiming(self.ipaOpenTimingID, "entitlements-returned");
 	if(e) return e;
 
 	e = [self loadSize];
+	TSLogIPAOpenTiming(self.ipaOpenTimingID, "size-returned");
 	if(e) return e;
 
 	e = [self loadPreviewIcon];
+	TSLogIPAOpenTiming(self.ipaOpenTimingID, "icon-returned");
 	if(e) return e;
 
 	return nil;
@@ -424,6 +429,7 @@ extern UIImage* imageWithSize(UIImage* image, CGSize size);
 - (void)loadInfoWithCompletion:(void (^)(NSError*))completionBlock
 {
 	dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+		TSLogIPAOpenTiming(self.ipaOpenTimingID, "preview-started");
 		if(completionBlock) completionBlock([self sync_loadInfo]);
 	});
 }

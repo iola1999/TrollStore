@@ -87,6 +87,11 @@ APP_BUNDLE="$OUT_DIR/TrollStore.app"
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE"
 
+APP_FLAGS=("${COMMON_FLAGS[@]}")
+if [[ "${HACKIOS_IPA_OPEN_TIMING:-0}" == 1 ]]; then
+    APP_FLAGS+=(-DHACKIOS_IPA_OPEN_TIMING=1)
+fi
+
 APP_SRCS=(
     "$TS_DIR/TrollStore/main.m"
     "$TS_DIR/TrollStore/TSAppDelegate.m"
@@ -104,7 +109,7 @@ APP_SRCS=(
     "$TS_DIR/Shared/TSListControllerShared.m"
 )
 
-"${CC[@]}" "${COMMON_FLAGS[@]}" \
+"${CC[@]}" "${APP_FLAGS[@]}" \
     "${APP_SRCS[@]}" \
     -larchive \
     -framework Foundation \

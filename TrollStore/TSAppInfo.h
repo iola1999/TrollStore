@@ -25,6 +25,10 @@
 	int64_t _cachedSize;
 }
 
+#if HACKIOS_IPA_OPEN_TIMING
+@property (nonatomic) unsigned int ipaOpenTimingID;
+#endif
+
 - (instancetype)initWithIPAPath:(NSString*)ipaPath;
 - (instancetype)initWithAppBundlePath:(NSString*)bundlePath;
 - (NSError*)determineAppBundleName;
